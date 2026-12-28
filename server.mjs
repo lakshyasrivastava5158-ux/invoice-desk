@@ -16,6 +16,22 @@ const loadLedger = async () => { try { return JSON.parse(await readFile(LEDGER, 
 const saveLedger = l => writeFile(LEDGER, JSON.stringify(l, null, 2));
 
 async function llm(content, plugins) {
+  if (!plugins && process.env.GEMINI_API_KEY) {
+    for (const model of ['gemini-3.5-flash-lite', 'gemini-3.8-flash']) {
+      try {
+        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', signal: AbortSignal.timeout(30000),
+          headers: { Authorization: `Bearer ${process.env.GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content }] }),
+        });
+        const d = await res.json();
+        const text = d.choices?.[0]?.message?.content;
+        if (text) return { text, model };
+        console.error(model, res.status, JSON.stringify(d).slice(0, 300));
+      } catch (e) { console.error(model, e.message); }
+    }
+  }
+
   for (const model of MODELS) {
     try {
       const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
