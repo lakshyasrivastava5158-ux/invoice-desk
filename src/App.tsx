@@ -5,7 +5,8 @@ import Dashboard from './Dashboard';
 
 const STEPS = ['Extract', 'Match', 'Judge', 'Verify online', 'Reason', 'Decision'];
 const SAMPLES = [['Clean match', '01_clean_match.pdf'], ['Bundled, tax included', '02_bundled_tax_included.pdf'],
-  ['Missing number', '03_missing_number_scanned.png'], ['Unapproved vendor', '05_unapproved_vendor.pdf'], ['Price mismatch', 'meridian-inv-204.pdf']];
+  ['Missing number', '03_missing_number_scanned.png'], ['Unapproved vendor', '05_unapproved_vendor.pdf'], ['Price mismatch', 'meridian-inv-204.pdf'],
+  ['Split PO 1', 'split_po_part1.pdf'], ['Split PO 2', 'split_po_part2.pdf'], ['Split PO 3', 'split_po_part3.pdf']];
 
 export default function App() {
   const [ev, setEv] = useState<Record<string, any>>({});
@@ -16,13 +17,14 @@ export default function App() {
   const add = (m: string) => setLog(l => [...l, `${new Date().toLocaleTimeString()}  ${m}`]);
   const [view, setView] = useState('run');
   const [fileName, setFileName] = useState('');
+  const [preview, setPreview] = useState<{ url: string; pdf: boolean }>();
   const [batch, setBatch] = useState<{ name: string; status: string }[]>([]);
   const result = ev[6]?.result;
   const secs = (i: number) => ev[i]?.at && (i === 1 ? ev.start : ev[i - 1]?.at) ? ((ev[i].at - (i === 1 ? ev.start : ev[i - 1].at)) / 1000).toFixed(1) + ' s' : '';
 
   async function process(file: File) {
     let outcome = '';
-    setFileName(file.name); setEv({ 1: { status: 'running' } }); setError(''); setBusy(true); setComment(''); add(`Received ${file.name}`);
+    setFileName(file.name); setPreview({ url: URL.createObjectURL(file), pdf: file.name.toLowerCase().endsWith('.pdf') }); setEv({ 1: { status: 'running' } }); setError(''); setBusy(true); setComment(''); add(`Received ${file.name}`);
     try {
       const data = await new Promise<string>((ok, no) => {
         const r = new FileReader();
@@ -80,7 +82,7 @@ export default function App() {
       <header>
         <h1>Invoice decision desk</h1>
         <nav>{[['run', 'Live run'], ['dash', 'Dashboard'], ['manage', 'Review and rules']].map(([k, label]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}</nav>
-        <button disabled={busy} onClick={async () => { await fetch('/api/reset', { method: 'POST' }); setEv({}); setLog([]); setFileName(''); setError(''); setView('run'); }}>Reset demo</button>
+        <button disabled={busy} onClick={async () => { await fetch('/api/reset', { method: 'POST' }); setEv({}); setLog([]); setFileName(''); setPreview(undefined); setError(''); setView('run'); }}>Reset demo</button>
       </header>
       {view === 'dash' && <Dashboard />}
       {view === 'manage' && <Panels refresh={log.length} />}
@@ -100,6 +102,12 @@ export default function App() {
       </ol>
       {error && <p className="error" role="alert">{error}</p>}
       <main>
+        <section>
+          <h2>Original invoice</h2>
+          {!preview ? <p>Upload an invoice to see it here.</p> : preview.pdf
+            ? <iframe className="preview" title="Invoice preview" src={preview.url} />
+            : <img className="preview" alt="Uploaded invoice" src={preview.url} />}
+        </section>
         <section>
           <h2>What was read</h2>
           {ev[1]?.inv && Object.entries(ev[1].inv).map(([k, v]) => <div className="row" key={k}><span>{k.replaceAll('_', ' ')}</span>
