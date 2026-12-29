@@ -18,8 +18,8 @@ export default function Dashboard() {
 
   function exportCsv() {
     const cell = (v: unknown) => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replaceAll('"', '""') + '"';
-    const rows = [['time', 'file', 'vendor', 'invoice', 'total', 'po', 'decision', 'status', 'reasons'],
-      ...runs.map(e => [e.time, e.file, e.inv.vendor, e.inv.invoice_number, e.inv.total, e.po, e.decision, status(e), e.reasons.join('; ')])];
+    const rows = [['time', 'file', 'vendor', 'invoice', 'total', 'po', 'decision', 'status', 'reasons', 'reviewer note'],
+      ...runs.map(e => [e.time, e.file, e.inv.vendor, e.inv.invoice_number, e.inv.total, e.po, e.decision, status(e), e.reasons.join('; '), ledger.find(x => x.ref === e.id)?.comment])];
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
     a.download = 'invoice_runs.csv'; a.click();

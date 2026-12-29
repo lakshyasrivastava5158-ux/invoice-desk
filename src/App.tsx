@@ -16,11 +16,13 @@ export default function App() {
   const add = (m: string) => setLog(l => [...l, `${new Date().toLocaleTimeString()}  ${m}`]);
   const [view, setView] = useState('run');
   const [fileName, setFileName] = useState('');
+  const [batch, setBatch] = useState<{ name: string; status: string }[]>([]);
   const result = ev[6]?.result;
   const secs = (i: number) => ev[i]?.at && (i === 1 ? ev.start : ev[i - 1]?.at) ? ((ev[i].at - (i === 1 ? ev.start : ev[i - 1].at)) / 1000).toFixed(1) + ' s' : '';
 
   async function process(file: File) {
-    setFileName(file.name); setView('run'); setEv({ 1: { status: 'running' } }); setError(''); setBusy(true); setComment(''); add(`Received ${file.name}`);
+    let outcome = '';
+    setFileName(file.name); setEv({ 1: { status: 'running' } }); setError(''); setBusy(true); setComment(''); add(`Received ${file.name}`);
     try {
       const data = await new Promise<string>((ok, no) => {
         const r = new FileReader();
@@ -38,6 +40,7 @@ export default function App() {
         for (const p of parts) {
           const m = JSON.parse(p);
           if (m.error) throw new Error(m.error);
+          if (m.result) outcome = m.result.decision;
           if (m.status === 'running') { setEv(e => ({ ...e, start: m.at, 1: { status: 'running' } } as any)); continue; }
           setEv(e => ({ ...e, [m.step]: m, ...(m.step < 6 ? { [m.step + 1]: { status: 'running' } } : {}) }));
           await new Promise(r => setTimeout(r, 350));
@@ -49,6 +52,19 @@ export default function App() {
       setEv(prev => Object.fromEntries(Object.entries(prev).map(([k, v]: any) => [k, v?.status === 'running' ? { status: 'fail' } : v])) as any);
     }
     setBusy(false);
+    return outcome || 'FAILED';
+  }
+  async function runBatch(list: File[]) {
+    if (!list.length) return;
+    const chosen = list.slice(0, 10);
+    setBatch(chosen.map(f => ({ name: f.name, status: 'Waiting' })));
+    const mark = (i: number, status: string) => setBatch(b => b.map((x, k) => k === i ? { ...x, status } : x));
+    setBusy(true);
+    for (let i = 0; i < chosen.length; i++) {
+      mark(i, 'Processing');
+      mark(i, await process(chosen[i]));
+      if (i < chosen.length - 1) { setBusy(true); await new Promise(r => setTimeout(r, 2000)); }
+    }
   }
   async function sample(name: string) {
     const blob = await (await fetch('/samples/' + name)).blob();
@@ -69,14 +85,16 @@ export default function App() {
       {view === 'dash' && <Dashboard />}
       {view === 'manage' && <Panels refresh={log.length} />}
       {view === 'run' && <>
-      <div className="drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && !busy) process(f); }}>
-        <label className="upload">Upload PDF or PNG
-          <input type="file" accept=".pdf,.png" disabled={busy} onChange={e => { const f = e.target.files?.[0]; if (f) process(f); e.target.value = ''; }} />
+      <div className="drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!busy) runBatch(Array.from(e.dataTransfer.files).filter(f => /\.(pdf|png)$/i.test(f.name))); }}>
+        <label className="upload">Upload invoices (up to 10)
+          <input type="file" accept=".pdf,.png" multiple disabled={busy} onChange={e => { runBatch(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
         </label>
         <span>or drop a file here, or try a sample:</span>
         {SAMPLES.map(([label, file]) => <button key={file} disabled={busy} onClick={() => sample(file)}>{label}</button>)}
       </div>
       {fileName && <p role="status">{busy ? 'Processing' : 'Finished'}: <b>{fileName}</b></p>}
+      {batch.length > 1 && <section><h2>Batch: {batch.filter(b => !['Waiting', 'Processing'].includes(b.status)).length} of {batch.length} done</h2>
+        {batch.map((b, i) => <div className="row" key={i}><span>{b.name}</span><span className={b.status === 'FAILED' ? 'bad' : b.status}>{b.status}</span></div>)}</section>}
       <ol className="steps">
         {STEPS.map((s, i) => <li key={s} className={ev[i + 1]?.status ?? 'waiting'}><b>{i + 1}. {s}</b><div>{ev[i + 1]?.status ?? 'waiting'} {secs(i + 1)}</div></li>)}
       </ol>
