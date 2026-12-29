@@ -12,3 +12,14 @@ section{border:1px solid #d8dde6;border-radius:8px;padding:16px}main section{fle
 .row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #d8dde6}
 small{display:block;color:#5b6678}.ok,.APPROVE,.RESOLVE{color:#17663a}.bad,.error,.REJECT{color:#a11d2d}.REVIEW,.NEEDS_INFO{color:#8a4b00}
 .verdict{font-size:34px;font-weight:700}textarea{width:100%;box-sizing:border-box;font:inherit;margin-bottom:8px}
+body{background:#f4f6fa}section,.card,.drop,.steps li{background:#fff}
+.app{max-width:1400px;margin:0 auto}
+nav,.bar{display:flex;flex-wrap:wrap;gap:6px}button[aria-pressed="true"]{background:#16233a;color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.drop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:2px dashed #9aa6bb;border-radius:8px;padding:16px}
+.upload{position:relative}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.steps .running{background:#eaf0ff;animation:pulse 1s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.steps .running{animation:none}}
+.cards{display:flex;flex-wrap:wrap;gap:12px}.card{flex:1 1 180px;border:1px solid #d8dde6;border-radius:8px;padding:16px}.card b{font-size:28px}
+.run{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;width:100%;text-align:left;align-items:center;padding:10px;border:0;border-bottom:1px solid #d8dde6;border-radius:0}
+.pill{font-weight:700}.detail{padding:8px 16px;background:#f4f6fa}

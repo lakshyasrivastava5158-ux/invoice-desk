@@ -1,22 +1,26 @@
 import { useState } from 'react';
 import './App.css';
 import Panels from './Panels';
+import Dashboard from './Dashboard';
 
 const STEPS = ['Extract', 'Match', 'Judge', 'Verify online', 'Reason', 'Decision'];
 const SAMPLES = [['Clean match', '01_clean_match.pdf'], ['Bundled, tax included', '02_bundled_tax_included.pdf'],
   ['Missing number', '03_missing_number_scanned.png'], ['Unapproved vendor', '05_unapproved_vendor.pdf'], ['Price mismatch', 'meridian-inv-204.pdf']];
 
 export default function App() {
-  const [ev, setEv] = useState<Record<number, any>>({});
+  const [ev, setEv] = useState<Record<string, any>>({});
   const [log, setLog] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [comment, setComment] = useState('');
   const add = (m: string) => setLog(l => [...l, `${new Date().toLocaleTimeString()}  ${m}`]);
+  const [view, setView] = useState('run');
+  const [fileName, setFileName] = useState('');
   const result = ev[6]?.result;
+  const secs = (i: number) => ev[i]?.at && (i === 1 ? ev.start : ev[i - 1]?.at) ? ((ev[i].at - (i === 1 ? ev.start : ev[i - 1].at)) / 1000).toFixed(1) + ' s' : '';
 
   async function process(file: File) {
-    setEv({}); setError(''); setBusy(true); setComment(''); add(`Received ${file.name}`);
+    setFileName(file.name); setView('run'); setEv({ 1: { status: 'running' } }); setError(''); setBusy(true); setComment(''); add(`Received ${file.name}`);
     try {
       const data = await new Promise<string>((ok, no) => {
         const r = new FileReader();
@@ -34,11 +38,16 @@ export default function App() {
         for (const p of parts) {
           const m = JSON.parse(p);
           if (m.error) throw new Error(m.error);
-          setEv(e => ({ ...e, [m.step]: m }));
-          if (m.status !== 'running') add(`${STEPS[m.step - 1]}: ${m.result?.decision ?? m.status}`);
+          if (m.status === 'running') { setEv(e => ({ ...e, start: m.at, 1: { status: 'running' } } as any)); continue; }
+          setEv(e => ({ ...e, [m.step]: m, ...(m.step < 6 ? { [m.step + 1]: { status: 'running' } } : {}) }));
+          await new Promise(r => setTimeout(r, 350));
+          add(`${STEPS[m.step - 1]}: ${m.result?.decision ?? m.status}`);
         }
       }
-    } catch (e: any) { setError(e.message); add(e.message); }
+    } catch (e: any) {
+      setError(e.message); add(e.message);
+      setEv(prev => Object.fromEntries(Object.entries(prev).map(([k, v]: any) => [k, v?.status === 'running' ? { status: 'fail' } : v])) as any);
+    }
     setBusy(false);
   }
   async function sample(name: string) {
@@ -54,14 +63,22 @@ export default function App() {
     <div className="app">
       <header>
         <h1>Invoice decision desk</h1>
-        {SAMPLES.map(([label, file]) => <button key={file} disabled={busy} onClick={() => sample(file)}>{label}</button>)}
-        <button disabled={busy} onClick={async () => { await fetch('/api/reset', { method: 'POST' }); setEv({}); setLog([]); }}>Reset demo</button>
+        <nav>{[['run', 'Live run'], ['dash', 'Dashboard'], ['manage', 'Review and rules']].map(([k, label]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}</nav>
+        <button disabled={busy} onClick={async () => { await fetch('/api/reset', { method: 'POST' }); setEv({}); setLog([]); setFileName(''); setError(''); setView('run'); }}>Reset demo</button>
+      </header>
+      {view === 'dash' && <Dashboard />}
+      {view === 'manage' && <Panels refresh={log.length} />}
+      {view === 'run' && <>
+      <div className="drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && !busy) process(f); }}>
         <label className="upload">Upload PDF or PNG
           <input type="file" accept=".pdf,.png" disabled={busy} onChange={e => { const f = e.target.files?.[0]; if (f) process(f); e.target.value = ''; }} />
         </label>
-      </header>
+        <span>or drop a file here, or try a sample:</span>
+        {SAMPLES.map(([label, file]) => <button key={file} disabled={busy} onClick={() => sample(file)}>{label}</button>)}
+      </div>
+      {fileName && <p role="status">{busy ? 'Processing' : 'Finished'}: <b>{fileName}</b></p>}
       <ol className="steps">
-        {STEPS.map((s, i) => <li key={s} className={ev[i + 1]?.status ?? 'waiting'}><b>{i + 1}. {s}</b><div>{ev[i + 1]?.status ?? 'waiting'}</div></li>)}
+        {STEPS.map((s, i) => <li key={s} className={ev[i + 1]?.status ?? 'waiting'}><b>{i + 1}. {s}</b><div>{ev[i + 1]?.status ?? 'waiting'} {secs(i + 1)}</div></li>)}
       </ol>
       {error && <p className="error" role="alert">{error}</p>}
       <main>
@@ -72,7 +89,7 @@ export default function App() {
         </section>
         <section>
           <h2>What was checked</h2>
-          {ev[2]?.checks.map((c: any, i: number) => <div className="row" key={i}><span>{c.label}<small>{c.source}</small></span><span className={c.ok ? 'ok' : 'bad'}>{c.ok ? '✓ Passed' : '✕ Failed'}</span></div>)}
+          {ev[2]?.checks?.map((c: any, i: number) => <div className="row" key={i}><span>{c.label}<small>{c.source}</small></span><span className={c.ok ? 'ok' : 'bad'}>{c.ok ? '✓ Passed' : '✕ Failed'}</span></div>)}
           {ev[3]?.judged?.map((j: any, i: number) => <div className="row" key={'j' + i}><span>Judge: {j.type}<small>{j.evidence}</small></span><span className={j.rule ? 'ok' : 'bad'}>{j.rule ? 'Allowed by ' + j.rule : 'Not dismissed'}</span></div>)}
         </section>
         <section>
@@ -92,8 +109,8 @@ export default function App() {
       </main>
       {result?.similar?.length > 0 && <section><h2>Similar past invoices</h2>
         {result.similar.map((x: any, i: number) => <div className="row" key={i}><span>{x.file} · {x.decision}</span><span>{Math.round(x.score * 100)}% similar</span></div>)}</section>}
-      <Panels refresh={log.length} />
       <section><h2>Audit trail</h2>{log.map((l, i) => <div className="row" key={i}>{l}</div>)}</section>
+      </>}
     </div>
   );
 }

@@ -222,7 +222,7 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && req.url === '/api/process') {
       const file = await body(req);
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
-      const emit = o => res.write(JSON.stringify(o) + '\n');
+      const emit = o => res.write(JSON.stringify({ ...o, at: Date.now() }) + '\n');
       await run(file, emit).catch(e => emit({ error: e.message }));
       return res.end();
     }
