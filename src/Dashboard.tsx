@@ -11,7 +11,7 @@ export default function Dashboard() {
   const [open, setOpen] = useState('');
   useEffect(() => { fetch('/api/data').then(r => r.json()).then(d => setLedger(d.ledger)); }, []);
 
-  const runs = ledger.filter(e => e.inv).reverse();
+  const runs = ledger.filter(e => e.inv && !e.superseded).reverse();
   const auto = runs.filter(e => ['APPROVE', 'RESOLVE', 'REJECT'].includes(e.decision)).length;
   const sum = (list: any[]) => list.reduce((s, e) => s + Number(e.inv.total || 0), 0);
   const shown = runs.filter(e => filter === 'ALL' || e.decision === filter);

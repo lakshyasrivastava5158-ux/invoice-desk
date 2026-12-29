@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import Correct from './Correct';
+
 const FIELDS = [['tolerancePct', 'Tolerance %'], ['smallDiff', 'R4 small difference (INR)'], ['extraCapPct', 'Cap for R1 to R3 %']];
 const post = (url: string, data: unknown) => fetch(url, { method: 'POST', body: JSON.stringify(data) });
 
@@ -26,6 +28,7 @@ export default function Panels({ refresh }: { refresh: number }) {
           <input aria-label="Comment" placeholder="Comment (required)" value={notes[e.id] ?? ''} onChange={ev => setNotes({ ...notes, [e.id]: ev.target.value })} />
           <button disabled={!notes[e.id]?.trim()} onClick={() => decide(e.id, true)}>Approve</button>
           <button disabled={!notes[e.id]?.trim()} onClick={() => decide(e.id, false)}>Reject</button>
+          {e.decision === 'NEEDS_INFO' && <Correct entry={e} onDone={load} />}
         </span></div>) : <p>Nothing is waiting for review.</p>)}
       {tab === 'rules' && data && <div>
         {FIELDS.map(([k, label]) => <label className="row" key={k}>{label}<input type="number" value={rules[k]} onChange={e => setRules({ ...rules, [k]: e.target.value })} /></label>)}
