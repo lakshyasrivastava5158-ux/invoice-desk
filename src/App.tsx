@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import './App.css';
+import Panels from './Panels';
 
 const STEPS = ['Extract', 'Match', 'Judge', 'Verify online', 'Reason', 'Decision'];
 const SAMPLES = [['Clean match', '01_clean_match.pdf'], ['Bundled, tax included', '02_bundled_tax_included.pdf'],
@@ -72,7 +73,7 @@ export default function App() {
         <section>
           <h2>What was checked</h2>
           {ev[2]?.checks.map((c: any, i: number) => <div className="row" key={i}><span>{c.label}<small>{c.source}</small></span><span className={c.ok ? 'ok' : 'bad'}>{c.ok ? '✓ Passed' : '✕ Failed'}</span></div>)}
-          {ev[3]?.judged?.map((j: any, i: number) => <div className="row" key={'j' + i}><span>Judge: {j.type}</span><span className={j.rule ? 'ok' : 'bad'}>{j.rule ? 'Allowed by ' + j.rule : 'Not dismissed'}</span></div>)}
+          {ev[3]?.judged?.map((j: any, i: number) => <div className="row" key={'j' + i}><span>Judge: {j.type}<small>{j.evidence}</small></span><span className={j.rule ? 'ok' : 'bad'}>{j.rule ? 'Allowed by ' + j.rule : 'Not dismissed'}</span></div>)}
         </section>
         <section>
           <h2>Decision</h2>
@@ -89,6 +90,9 @@ export default function App() {
           </>}
         </section>
       </main>
+      {result?.similar?.length > 0 && <section><h2>Similar past invoices</h2>
+        {result.similar.map((x: any, i: number) => <div className="row" key={i}><span>{x.file} · {x.decision}</span><span>{Math.round(x.score * 100)}% similar</span></div>)}</section>}
+      <Panels refresh={log.length} />
       <section><h2>Audit trail</h2>{log.map((l, i) => <div className="row" key={i}>{l}</div>)}</section>
     </div>
   );
