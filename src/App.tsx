@@ -1,37 +1,50 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import Panels from './Panels';
 import Dashboard from './Dashboard';
 
-const STEPS = ['Extract', 'Match', 'Judge', 'Verify online', 'Reason', 'Decision'];
-const SAMPLES = [['Clean match', '01_clean_match.pdf'], ['Bundled, tax included', '02_bundled_tax_included.pdf'],
-  ['Missing number', '03_missing_number_scanned.png'], ['Unapproved vendor', '05_unapproved_vendor.pdf'], ['Price mismatch', 'meridian-inv-204.pdf'],
-  ['Split PO 1', 'split_po_part1.pdf'], ['Split PO 2', 'split_po_part2.pdf'], ['Split PO 3', 'split_po_part3.pdf']];
+const icon = (d: string) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+const MENU = 'M4 6h16M4 12h16M4 18h16';
+const NAV = [['run', 'Live run', 'M7 5l11 7-11 7z'], ['dash', 'Dashboard', 'M5 20V11M12 20V4M19 20v-6'],
+  ['queue', 'Review queue', 'M8 6h12M8 12h12M8 18h12M3 6h.01M3 12h.01M3 18h.01'], ['rules', 'Rules and POs', 'M4 8h10M18 8h2M4 16h2M10 16h10M16 6v4M8 14v4']];
+const STEPS = ['Extract', 'Match', 'Judge', 'Verify', 'Reason', 'Decision'];
+const NEXT: Record<string, string> = { APPROVE: 'Queued for payment.', RESOLVE: 'Queued for payment. Check the assumptions below.',
+  NEEDS_INFO: 'Get the missing detail, then use Correct and rerun in the review queue.', REVIEW: 'Check the evidence, then approve or reject.', REJECT: 'No payment. Tell the vendor if needed.' };
+const ICON: Record<string, string> = { pass: '✓', fail: '✕', skipped: '–', waiting: '○' };
+type Run = { file: File; url: string; ev: Record<string, any>; log: string[]; error: string; status: string };
+const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const money = (n: unknown) => '₹' + Number(n).toLocaleString('en-IN');
+const newRun = (file: File): Run => ({ file, url: URL.createObjectURL(file), ev: {}, log: [], error: '', status: 'Waiting' });
 
 export default function App() {
-  const [ev, setEv] = useState<Record<string, any>>({});
-  const [log, setLog] = useState<string[]>([]);
-  const [error, setError] = useState('');
+  const [view, setView] = useState('run');
+  const [side, setSide] = useState(true);
+  const [staged, setStaged] = useState<File[]>([]);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [sel, setSel] = useState(0);
+  const [tab, setTab] = useState('checks');
   const [busy, setBusy] = useState(false);
   const [comment, setComment] = useState('');
-  const add = (m: string) => setLog(l => [...l, `${new Date().toLocaleTimeString()}  ${m}`]);
-  const [view, setView] = useState('run');
-  const [fileName, setFileName] = useState('');
-  const [preview, setPreview] = useState<{ url: string; pdf: boolean }>();
-  const [batch, setBatch] = useState<{ name: string; status: string }[]>([]);
-  const result = ev[6]?.result;
-  const secs = (i: number) => ev[i]?.at && (i === 1 ? ev.start : ev[i - 1]?.at) ? ((ev[i].at - (i === 1 ? ev.start : ev[i - 1].at)) / 1000).toFixed(1) + ' s' : '';
+  const [data, setData] = useState<any>({ pos: [], ledger: [] });
+  const picker = useRef<HTMLInputElement>(null);
 
-  async function process(file: File) {
-    let outcome = '';
-    setFileName(file.name); setPreview({ url: URL.createObjectURL(file), pdf: file.name.toLowerCase().endsWith('.pdf') }); setEv({ 1: { status: 'running' } }); setError(''); setBusy(true); setComment(''); add(`Received ${file.name}`);
+  const load = useCallback(async () => { try { setData(await (await fetch('/api/data')).json()); } catch { /* server not running */ } }, []);
+  useEffect(() => { load(); }, [load, view, busy]);
+  const patch = (i: number, fn: (r: Run) => Run) => setRuns(all => all.map((r, k) => k === i ? fn(r) : r));
+  const note = (i: number, text: string) => patch(i, r => ({ ...r, log: [...r.log, `${new Date().toLocaleTimeString()}  ${text}`] }));
+  const add = (list: File[]) => setStaged(s => [...s, ...list.filter(f => /\.(pdf|png)$/i.test(f.name))].slice(0, 10));
+
+  async function process(i: number, file: File) {
+    setSel(i); setComment('');
+    patch(i, r => ({ ...r, ev: { 1: { status: 'running' } }, error: '', status: 'Processing' }));
+    note(i, `Received ${file.name}`);
     try {
-      const data = await new Promise<string>((ok, no) => {
+      const body = await new Promise<string>((ok, no) => {
         const r = new FileReader();
         r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(file);
       });
-      const res = await fetch('/api/process', { method: 'POST', body: JSON.stringify({ name: file.name, type: file.type, data }) });
-      if (!res.ok || !res.body) throw new Error('Server error. Check the terminal and try again.');
+      const res = await fetch('/api/process', { method: 'POST', body: JSON.stringify({ name: file.name, type: file.type, data: body }) });
+      if (!res.ok || !res.body) throw new Error('Server error. Check the backend and try again.');
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = '';
       for (;;) {
@@ -42,101 +55,131 @@ export default function App() {
         for (const p of parts) {
           const m = JSON.parse(p);
           if (m.error) throw new Error(m.error);
-          if (m.result) outcome = m.result.decision;
-          if (m.status === 'running') { setEv(e => ({ ...e, start: m.at, 1: { status: 'running' } } as any)); continue; }
-          setEv(e => ({ ...e, [m.step]: m, ...(m.step < 6 ? { [m.step + 1]: { status: 'running' } } : {}) }));
-          await new Promise(r => setTimeout(r, 350));
-          add(`${STEPS[m.step - 1]}: ${m.result?.decision ?? m.status}`);
+          if (m.status === 'running') { patch(i, r => ({ ...r, ev: { ...r.ev, start: m.at } })); continue; }
+          patch(i, r => ({ ...r, status: m.result?.decision ?? r.status, ev: { ...r.ev, [m.step]: m, ...(m.step < 6 ? { [m.step + 1]: { status: 'running' } } : {}) } }));
+          note(i, `${STEPS[m.step - 1]}: ${m.result?.decision ?? m.status}`);
+          await new Promise(ok => setTimeout(ok, 350));
         }
       }
     } catch (e: any) {
-      setError(e.message); add(e.message);
-      setEv(prev => Object.fromEntries(Object.entries(prev).map(([k, v]: any) => [k, v?.status === 'running' ? { status: 'fail' } : v])) as any);
+      note(i, e.message);
+      patch(i, r => ({ ...r, error: e.message, status: 'FAILED', ev: Object.fromEntries(Object.entries(r.ev).map(([k, v]: any) => [k, v?.status === 'running' ? { status: 'fail' } : v])) }));
     }
+  }
+  async function runAll() {
+    const files = staged;
+    runs.forEach(r => URL.revokeObjectURL(r.url));
+    setRuns(files.map(newRun)); setStaged([]); setBusy(true);
+    for (let i = 0; i < files.length; i++) await process(i, files[i]);
     setBusy(false);
-    return outcome || 'FAILED';
   }
-  async function runBatch(list: File[]) {
-    if (!list.length) return;
-    const chosen = list.slice(0, 10);
-    setBatch(chosen.map(f => ({ name: f.name, status: 'Waiting' })));
-    const mark = (i: number, status: string) => setBatch(b => b.map((x, k) => k === i ? { ...x, status } : x));
-    setBusy(true);
-    for (let i = 0; i < chosen.length; i++) {
-      mark(i, 'Processing');
-      mark(i, await process(chosen[i]));
-      if (i < chosen.length - 1) { setBusy(true); await new Promise(r => setTimeout(r, 2000)); }
-    }
+  async function retry() { setBusy(true); await process(sel, runs[sel].file); setBusy(false); }
+  async function reset() {
+    if (!confirm('Clear all history and restore the default rules?')) return;
+    await fetch('/api/reset', { method: 'POST' }); setRuns([]); setStaged([]); setSel(0); setView('run'); load();
   }
-  async function sample(name: string) {
-    const blob = await (await fetch('/samples/' + name)).blob();
-    process(new File([blob], name, { type: name.endsWith('.pdf') ? 'application/pdf' : 'image/png' }));
-  }
+
+  const run = runs[sel];
+  const ev = run?.ev ?? {};
+  const result = ev[6]?.result;
   async function review(approve: boolean) {
     const res = await fetch('/api/review', { method: 'POST', body: JSON.stringify({ id: result.id, approve, comment }) });
-    if (res.ok) { add(`Reviewer ${approve ? 'approved' : 'rejected'}: ${comment}`); setEv(e => ({ ...e, 6: { ...e[6], result: { ...result, reviewed: true } } })); }
+    if (!res.ok) return;
+    note(sel, `Reviewer ${approve ? 'approved' : 'rejected'}: ${comment}`);
+    patch(sel, r => ({ ...r, ev: { ...r.ev, 6: { ...r.ev[6], result: { ...result, reviewed: true } } } }));
+    load();
+  }
+  const waiting = data.ledger.filter((e: any) => ['REVIEW', 'NEEDS_INFO'].includes(e.decision) && !e.reviewed).length;
+  const secs = (i: number) => { const from = i === 1 ? ev.start : ev[i - 1]?.at; return ev[i]?.at && from ? ((ev[i].at - from) / 1000).toFixed(1) + ' s' : ''; };
+
+  const checks: any[] = ev[2]?.checks ?? [];
+  const passed = checks.filter(c => c.ok);
+  const check = (c: any, k: number) => <div className="row" key={k}><span>{c.label}<small>{c.source}</small></span><span className={c.ok ? 'ok' : 'bad'}>{c.ok ? '✓ Passed' : '✕ Failed'}</span></div>;
+  const lines: any[] = data.pos.filter((p: any) => p.po_number === result?.po);
+  const rows: [string, number, number, (n: number) => string][] = [];
+  if (result && lines.length) {
+    for (const l of result.inv.line_items) {
+      const p = lines.find(x => norm(x.item) === norm(l.description));
+      if (!p) continue;
+      const price = result.inv.tax_included ? l.unit_price / (1 + p.tax_rate_pct / 100) : Number(l.unit_price);
+      rows.push(['Unit price', Number(p.unit_price), Math.round(price * 100) / 100, money], ['Quantity', Number(p.quantity), Number(l.quantity), String]);
+    }
+    const balance = checks.map(c => /PO balance ([\d.]+)/.exec(c.label)?.[1]).find(Boolean);
+    rows.push(['Total (PO balance left)', Number(balance ?? lines[0].po_total_incl_tax), Number(result.inv.total), money]);
   }
 
   return (
-    <div className="app">
-      <header>
-        <h1>Invoice decision desk</h1>
-        <nav>{[['run', 'Live run'], ['dash', 'Dashboard'], ['manage', 'Review and rules']].map(([k, label]) => <button key={k} aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}</nav>
-        <button disabled={busy} onClick={async () => { await fetch('/api/reset', { method: 'POST' }); setEv({}); setLog([]); setFileName(''); setPreview(undefined); setError(''); setView('run'); }}>Reset demo</button>
-      </header>
-      {view === 'dash' && <Dashboard />}
-      {view === 'manage' && <Panels refresh={log.length} />}
-      {view === 'run' && <>
-      <div className="drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!busy) runBatch(Array.from(e.dataTransfer.files).filter(f => /\.(pdf|png)$/i.test(f.name))); }}>
-        <label className="upload">Upload invoices (up to 10)
-          <input type="file" accept=".pdf,.png" multiple disabled={busy} onChange={e => { runBatch(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
-        </label>
-        <span>or drop a file here, or try a sample:</span>
-        {SAMPLES.map(([label, file]) => <button key={file} disabled={busy} onClick={() => sample(file)}>{label}</button>)}
-      </div>
-      {fileName && <p role="status">{busy ? 'Processing' : 'Finished'}: <b>{fileName}</b></p>}
-      {batch.length > 1 && <section><h2>Batch: {batch.filter(b => !['Waiting', 'Processing'].includes(b.status)).length} of {batch.length} done</h2>
-        {batch.map((b, i) => <div className="row" key={i}><span>{b.name}</span><span className={b.status === 'FAILED' ? 'bad' : b.status}>{b.status}</span></div>)}</section>}
-      <ol className="steps">
-        {STEPS.map((s, i) => <li key={s} className={ev[i + 1]?.status ?? 'waiting'}><b>{i + 1}. {s}</b><div>{ev[i + 1]?.status ?? 'waiting'} {secs(i + 1)}</div></li>)}
-      </ol>
-      {error && <p className="error" role="alert">{error}</p>}
-      <main>
-        <section>
-          <h2>Original invoice</h2>
-          {!preview ? <p>Upload an invoice to see it here.</p> : preview.pdf
-            ? <iframe className="preview" title="Invoice preview" src={preview.url} />
-            : <img className="preview" alt="Uploaded invoice" src={preview.url} />}
-        </section>
-        <section>
-          <h2>What was read</h2>
-          {ev[1]?.inv && Object.entries(ev[1].inv).map(([k, v]) => <div className="row" key={k}><span>{k.replaceAll('_', ' ')}</span>
-            <span>{v == null ? 'missing' : Array.isArray(v) ? v.map((l: any) => `${l.description}: ${l.quantity} × ${l.unit_price}`).join('; ') : String(v)}</span></div>)}
-        </section>
-        <section>
-          <h2>What was checked</h2>
-          {ev[2]?.checks?.map((c: any, i: number) => <div className="row" key={i}><span>{c.label}<small>{c.source}</small></span><span className={c.ok ? 'ok' : 'bad'}>{c.ok ? '✓ Passed' : '✕ Failed'}</span></div>)}
-          {ev[3]?.judged?.map((j: any, i: number) => <div className="row" key={'j' + i}><span>Judge: {j.type}<small>{j.evidence}</small></span><span className={j.rule ? 'ok' : 'bad'}>{j.rule ? 'Allowed by ' + j.rule : 'Not dismissed'}</span></div>)}
-        </section>
-        <section>
-          <h2>Decision</h2>
-          {result && <>
-            <div className={'verdict ' + result.decision}>{result.decision}</div>
+    <div className="shell">
+      {side && <nav className="side">
+        <div className="brand"><b>Invoice desk</b><button className="icon" aria-label="Hide sidebar" onClick={() => setSide(false)}>{icon(MENU)}</button></div>
+        {NAV.map(([k, label, d], n) => <div key={k} className="group">
+          {n === 0 && <span className="label">WORKSPACE</span>}{n === 3 && <span className="label">SETUP</span>}
+          <button aria-pressed={view === k} onClick={() => setView(k)}>{icon(d)}<span>{label}</span>{k === 'queue' && waiting > 0 && <em>{waiting}</em>}</button>
+        </div>)}
+        <button className="reset" disabled={busy} onClick={reset}>Reset demo</button>
+      </nav>}
+      <div className="page">
+        <header className="top">
+          {!side && <button className="icon" aria-label="Show sidebar" onClick={() => setSide(true)}>{icon(MENU)}</button>}
+          <h1>{NAV.find(n => n[0] === view)?.[1]}</h1>
+        </header>
+        {view === 'dash' && <Dashboard />}
+        {(view === 'queue' || view === 'rules') && <Panels key={view} only={view} refresh={0} />}
+        {view === 'run' && <>
+          <section className={'drop' + (runs.length ? '' : ' big')} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!busy) add(Array.from(e.dataTransfer.files)); }}>
+            {!runs.length && !staged.length && <span className="art">{icon('M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6')}</span>}
+            <button className={staged.length ? '' : 'primary'} disabled={busy} onClick={() => picker.current?.click()}>{staged.length ? '+ Add files' : 'Choose files'}</button>
+            <input ref={picker} type="file" accept=".pdf,.png" multiple hidden onChange={e => { add(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+            <div className="chips">
+              {!staged.length && <span className="muted">or drop files here · PDF or PNG, up to 10</span>}
+              {staged.map((f, k) => <span className="chip" key={k}>{f.name}<button aria-label={`Remove ${f.name}`} onClick={() => setStaged(s => s.filter((_, x) => x !== k))}>×</button></span>)}
+            </div>
+            {staged.length > 0 && <><button onClick={() => setStaged([])}>Cancel</button><button className="primary" disabled={busy} onClick={runAll}>Run ({staged.length})</button></>}
+          </section>
+          {runs.length > 1 && <div className="chips">{runs.map((r, k) => <button key={k} disabled={busy} aria-pressed={k === sel} onClick={() => { setSel(k); setComment(''); }}>{r.file.name} · {r.status}</button>)}</div>}
+          {run && <ol className={'steps' + (busy ? ' busy' : '')}>
+            {STEPS.map((s, k) => { const st = ev[k + 1]?.status ?? 'waiting'; return <li key={s}>
+              <button className={st} disabled={busy || !run} onClick={() => setTab(k === 0 ? 'data' : k < 4 ? 'checks' : 'log')}>
+                <b>{k + 1}. {s}</b>
+                {st === 'running' ? <span className="spinner" role="status" aria-label="In progress" /> : <span>{ICON[st]} {secs(k + 1)}</span>}
+              </button></li>; })}
+          </ol>}
+          {run?.error && <p className="error" role="alert">{run.error} <button disabled={busy} onClick={retry}>Try again</button></p>}
+          {result && <section className={'banner ' + result.decision}>
+            <div className="verdict">{result.decision}</div>
             <p>{result.summary}</p>
-            <ul>{result.reasons.map((r: string) => <li key={r}>{r}</li>)}{result.assumptions.map((a: string) => <li key={a}>Assumed: {a}</li>)}</ul>
-            {result.web && <p>{result.web.note} {result.web.links.map((u: string) => <a key={u} href={u} target="_blank" rel="noreferrer">source </a>)}</p>}
-            {result.decision === 'REVIEW' && !result.reviewed && <>
-              <textarea aria-label="Reviewer comment" placeholder="Reviewer comment (required)" value={comment} onChange={e => setComment(e.target.value)} />
-              <button disabled={!comment.trim()} onClick={() => review(true)}>Approve invoice</button>
-              <button disabled={!comment.trim()} onClick={() => review(false)}>Reject invoice</button>
-            </>}
-          </>}
-        </section>
-      </main>
-      {result?.similar?.length > 0 && <section><h2>Similar past invoices</h2>
-        {result.similar.map((x: any, i: number) => <div className="row" key={i}><span>{x.file} · {x.decision}</span><span>{Math.round(x.score * 100)}% similar</span></div>)}</section>}
-      <section><h2>Audit trail</h2>{log.map((l, i) => <div className="row" key={i}>{l}</div>)}</section>
-      </>}
+            <p className="muted">Next: {result.reviewed ? 'Reviewer decision recorded.' : NEXT[result.decision]}</p>
+            {result.decision === 'REVIEW' && !result.reviewed && <div className="chips">
+              <input aria-label="Reviewer comment" placeholder="Comment (required)" value={comment} onChange={e => setComment(e.target.value)} />
+              <button disabled={!comment.trim()} onClick={() => review(true)}>Approve</button>
+              <button disabled={!comment.trim()} onClick={() => review(false)}>Reject</button>
+            </div>}
+          </section>}
+          {run && <div className="split">
+            <section>
+              <h2>{run.file.name}</h2>
+              {/\.pdf$/i.test(run.file.name) ? <iframe className="preview" title="Invoice preview" src={run.url} /> : <img className="preview" alt="Uploaded invoice" src={run.url} />}
+            </section>
+            <section>
+              <div className="chips">{[['checks', 'Checks'], ['data', 'Extracted data'], ['log', 'Audit trail']].map(([k, label]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{label}</button>)}</div>
+              {tab === 'checks' && <>
+                {rows.length > 0 && <table><thead><tr><th></th><th>Purchase order</th><th>Invoice</th><th>Difference</th></tr></thead>
+                  <tbody>{rows.map(([label, a, b, f], k) => <tr key={k}><td>{label}</td><td>{f(a)}</td><td>{f(b)}</td>
+                    <td className={b > a ? 'bad' : 'ok'}>{b === a ? '✓ Same' : (b > a ? '✕ +' : '✓ −') + f(Math.round(Math.abs(b - a) * 100) / 100)}</td></tr>)}</tbody></table>}
+                {checks.filter(c => !c.ok).map(check)}
+                {ev[3]?.judged?.map((j: any, k: number) => <div className="row" key={'j' + k}><span>Judge: {j.type}<small>{j.evidence}</small></span><span className={j.rule ? 'ok' : 'bad'}>{j.rule ? 'Allowed by ' + j.rule : 'Not allowed'}</span></div>)}
+                {passed.length > 0 && <details><summary>✓ {passed.length} checks passed</summary>{passed.map(check)}</details>}
+                {result?.assumptions.map((a: string) => <p key={a}>Assumed: {a}</p>)}
+                {result?.web && <p>{result.web.note} {result.web.links.map((u: string) => <a key={u} href={u} target="_blank" rel="noreferrer">source </a>)}</p>}
+                {result?.similar?.map((x: any, k: number) => <p className="muted" key={k}>Similar past invoice: {x.file} ({Math.round(x.score * 100)}%)</p>)}
+              </>}
+              {tab === 'data' && ev[1]?.inv && Object.entries(ev[1].inv).map(([k, v]) => <div className="row" key={k}><span>{k.replaceAll('_', ' ')}</span>
+                <span>{v == null ? 'missing' : Array.isArray(v) ? v.map((l: any) => `${l.description}: ${l.quantity} × ${l.unit_price}`).join('; ') : String(v)}</span></div>)}
+              {tab === 'log' && run.log.map((l, k) => <div className="row" key={k}>{l}</div>)}
+            </section>
+          </div>}
+        </>}
+      </div>
     </div>
   );
 }
