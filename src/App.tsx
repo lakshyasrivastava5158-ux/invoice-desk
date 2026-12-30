@@ -10,7 +10,7 @@ const NAV = [['run', 'Live run', 'M7 5l11 7-11 7z'], ['dash', 'Dashboard', 'M5 2
 const STEPS = ['Extract', 'Match', 'Judge', 'Verify', 'Reason', 'Decision'];
 const NEXT: Record<string, string> = { APPROVE: 'Queued for payment.', RESOLVE: 'Queued for payment. Check the assumptions below.',
   NEEDS_INFO: 'Get the missing detail, then use Correct and rerun in the review queue.', REVIEW: 'Check the evidence, then approve or reject.', REJECT: 'No payment. Tell the vendor if needed.' };
-const ICON: Record<string, string> = { pass: '✓', fail: '✕', skipped: '–', waiting: '○' };
+const ICON: Record<string, string> = { pass: '✓', fail: '✕', skipped: '–', waiting: '' };
 type Run = { file: File; url: string; ev: Record<string, any>; log: string[]; error: string; status: string };
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const money = (n: unknown) => '₹' + Number(n).toLocaleString('en-IN');
@@ -122,26 +122,31 @@ export default function App() {
         <header className="top">
           {!side && <button className="icon" aria-label="Show sidebar" onClick={() => setSide(true)}>{icon(MENU)}</button>}
           <h1>{NAV.find(n => n[0] === view)?.[1]}</h1>
+          {view === 'run' && runs.length > 0 && <button className="primary choose" disabled={busy} onClick={() => picker.current?.click()}>Choose files</button>}
+          <input ref={picker} type="file" accept=".pdf,.png" multiple hidden onChange={e => { add(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
         </header>
         {view === 'dash' && <Dashboard />}
         {(view === 'queue' || view === 'rules') && <Panels key={view} only={view} refresh={0} />}
         {view === 'run' && <>
-          <section className={'drop' + (runs.length ? '' : ' big')} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!busy) add(Array.from(e.dataTransfer.files)); }}>
-            {!runs.length && !staged.length && <span className="art">{icon('M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6')}</span>}
-            <button className={staged.length ? '' : 'primary'} disabled={busy} onClick={() => picker.current?.click()}>{staged.length ? '+ Add files' : 'Choose files'}</button>
-            <input ref={picker} type="file" accept=".pdf,.png" multiple hidden onChange={e => { add(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
-            <div className="chips">
-              {!staged.length && <span className="muted">or drop files here · PDF or PNG, up to 10</span>}
-              {staged.map((f, k) => <span className="chip" key={k}>{f.name}<button aria-label={`Remove ${f.name}`} onClick={() => setStaged(s => s.filter((_, x) => x !== k))}>×</button></span>)}
+          {(!runs.length || staged.length > 0) && <div className="uploader">
+            <div className="box" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!busy) add(Array.from(e.dataTransfer.files)); }}>
+              {!staged.length ? <>
+                <button className="primary" disabled={busy} onClick={() => picker.current?.click()}>Choose files</button>
+                <span className="muted">or drop files here · PDF or PNG, up to 10</span>
+              </> : <>
+                <button className="plus" aria-label="Add files" title="Add files" disabled={busy || staged.length >= 10} onClick={() => picker.current?.click()}>+</button>
+                <ul className="files">{staged.map((f, k) => <li key={k}><span>{f.name}</span><button aria-label={`Remove ${f.name}`} onClick={() => setStaged(s => s.filter((_, x) => x !== k))}>×</button></li>)}</ul>
+              </>}
             </div>
-            {staged.length > 0 && <><button onClick={() => setStaged([])}>Cancel</button><button className="primary" disabled={busy} onClick={runAll}>Run ({staged.length})</button></>}
-          </section>
+            {staged.length > 0 && <div className="actions"><button onClick={() => setStaged([])}>Cancel</button><button className="primary" disabled={busy} onClick={runAll}>Run</button></div>}
+          </div>}
           {runs.length > 1 && <div className="chips">{runs.map((r, k) => <button key={k} disabled={busy} aria-pressed={k === sel} onClick={() => { setSel(k); setComment(''); }}>{r.file.name} · {r.status}</button>)}</div>}
           {run && <ol className={'steps' + (busy ? ' busy' : '')}>
             {STEPS.map((s, k) => { const st = ev[k + 1]?.status ?? 'waiting'; return <li key={s}>
               <button className={st} disabled={busy || !run} onClick={() => setTab(k === 0 ? 'data' : k < 4 ? 'checks' : 'log')}>
-                <b>{k + 1}. {s}</b>
-                {st === 'running' ? <span className="spinner" role="status" aria-label="In progress" /> : <span>{ICON[st]} {secs(k + 1)}</span>}
+                <span className="head"><b>{k + 1}. {s}</b>
+                  {st === 'running' ? <span className="spinner" role="status" aria-label="In progress" /> : <span className={'badge ' + st} role="img" aria-label={st}>{ICON[st]}</span>}</span>
+                <span>{secs(k + 1)}</span>
               </button></li>; })}
           </ol>}
           {run?.error && <p className="error" role="alert">{run.error} <button disabled={busy} onClick={retry}>Try again</button></p>}

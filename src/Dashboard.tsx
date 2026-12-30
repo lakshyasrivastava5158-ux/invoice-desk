@@ -10,6 +10,7 @@ const amount = (e: any) => Number(e.inv.total || 0);
 export default function Dashboard() {
   const [ledger, setLedger] = useState<any[]>([]);
   const [f, setF] = useState(EMPTY);
+  const [name, setName] = useState('');
   const [open, setOpen] = useState('');
   useEffect(() => { fetch('/api/data').then(r => r.json()).then(d => setLedger(d.ledger)); }, []);
   const set = (key: keyof typeof EMPTY) => (e: { target: { value: string } }) => setF(old => ({ ...old, [key]: e.target.value }));
@@ -43,8 +44,11 @@ export default function Dashboard() {
       <label>To<input type="datetime-local" value={f.to} onChange={set('to')} /></label>
       <label>Min amount (₹)<input type="number" min="0" value={f.min} onChange={set('min')} /></label>
       <label>Max amount (₹)<input type="number" min="0" value={f.max} onChange={set('max')} /></label>
-      <label>Vendor<input type="search" placeholder="Search vendor name" value={f.vendor} onChange={set('vendor')} /></label>
-      <button onClick={() => setF(EMPTY)}>Clear filters</button>
+      <form className="search" onSubmit={e => { e.preventDefault(); setF(old => ({ ...old, vendor: name })); }}>
+        <label>Vendor<input type="search" placeholder="Search vendor name" value={name} onChange={e => setName(e.target.value)} /></label>
+        <button className="primary" type="submit">Search</button>
+      </form>
+      <button onClick={() => { setF(EMPTY); setName(''); }}>Clear filters</button>
     </div>
     <div className="kpis">
       {[['Invoices processed', runs.length], ['Decided automatically', runs.length ? Math.round(auto / runs.length * 100) + '%' : '–'],
