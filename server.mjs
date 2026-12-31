@@ -135,14 +135,16 @@ async function match(inv, ledger) {
     const price = inv.tax_included ? l.unit_price / (1 + p.tax_rate_pct / 100) : Number(l.unit_price);
     const up = (price / p.unit_price - 1) * 100;
     check(`Unit price: PO ${p.unit_price}, invoice ${price.toFixed(2)}`, up <= R.tolerancePct, `${po} line ${p.line_no}`);
-    if (up > R.tolerancePct) exceptions.push({ type: 'price', pct: up });
+    if (up > R.tolerancePct) exceptions.push({ type: 'price', pct: up, extra: (price - p.unit_price) * l.quantity * (1 + p.tax_rate_pct / 100) });
     const over = (l.quantity / p.quantity - 1) * 100;
     check(`Quantity: PO ${p.quantity}, invoice ${l.quantity}`, over <= 0, `${po} line ${p.line_no}`);
-    if (over > 0) exceptions.push({ type: 'quantity', pct: over });
+    if (over > 0) exceptions.push({ type: 'quantity', pct: over, extra: (l.quantity - p.quantity) * p.unit_price * (1 + p.tax_rate_pct / 100) });
   }
   check(`Amount within PO balance ${(poTotal - billed).toFixed(2)}`, excess <= tol * poTotal, `${po}, ledger`);
   if (excess > tol * poTotal) exceptions.push({ type: 'amount', pct: excess / poTotal * 100 });
   else if (Math.abs(excess) > 0.5) assume(excess < 0 ? 'Part billing of the PO' : 'Difference within tolerance');
+  if (excess < -tol * poTotal && inv.line_items.some(l => !lines.some(x => norm(x.item) === norm(l.description))))
+    check('Part-invoice items match the PO', false, po, 'REVIEW');
   return { checks, assumptions, exceptions, outcome, po, head, excess, poTotal, R };
 }
 
@@ -151,7 +153,7 @@ function judge({ exceptions, head, excess, poTotal, R }, inv) {
   return exceptions.map(e => {
     let rule = null;
     const cap = R.extraCapPct;
-    if (excess <= R.smallDiff) rule = 'R4';
+    if (Math.max(excess, e.extra ?? 0) <= R.smallDiff);
     else if (excess <= cap / 100 * poTotal) {
       if (e.type === 'price' && e.pct <= Math.min(cap, head.price_revision_cap_pct)) rule = 'R2';
       if (e.type === 'quantity' && e.pct <= Math.min(cap, head.over_delivery_pct)) rule = 'R3';
@@ -200,7 +202,7 @@ async function run(file, emit) {
     emit({ step: 4, status: web.note === 'Verification unavailable' ? 'fail' : 'pass', web });
   } else emit({ step: 4, status: 'skipped' });
 
-  const reasons = [...m.checks.filter(c => !c.ok).map(c => `${c.label} (${c.source})`),
+  const reasons = [...m.checks.filter(c => !c.ok).map(c => `Failed check: ${c.label} (${c.source})`),
     ...judged.map(j => j.rule ? `${j.type} difference allowed by rule ${j.rule}` : `No rule allows the ${j.type} difference of ${j.pct.toFixed(1)}%`)];
   let summary = reasons.join('. ') || 'All checks passed.';
   if (decision === 'REVIEW') try {

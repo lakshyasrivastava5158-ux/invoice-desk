@@ -16,6 +16,18 @@ const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g,
 const money = (n: unknown) => '₹' + Number(n).toLocaleString('en-IN');
 const newRun = (file: File): Run => ({ file, url: URL.createObjectURL(file), ev: {}, log: [], error: '', status: 'Waiting' });
 
+const HEADLINES: [string, string][] = [['Not a duplicate', 'Duplicate invoice'], ['Approved vendor', 'Vendor is not approved'], ['Required fields', 'Required details are missing'],
+  ['Totals add up', "Invoice totals don't add up"], ['Currency', 'Currency is not INR'], ['Possible duplicate', 'Possible duplicate invoice'], ['Purchase order found', 'No matching purchase order'],
+  ['Part-invoice', "Items don't match the purchase order"], ['Unit price', 'Price is above the purchase order'], ['Quantity', 'Quantity is above the purchase order'], ['Amount within', 'Invoice exceeds the PO balance']];
+
+function headline(result: any) {
+  const failed: any[] = result.checks.filter((c: any) => !c.ok);
+  if (result.decision === 'APPROVE') return 'Matches the purchase order';
+  if (result.decision === 'RESOLVE') return failed.length ? 'Difference is allowed by the rules' : 'Matches after adjustments';
+  const hit = HEADLINES.find(([key]) => failed.some(c => c.label.startsWith(key)));
+  return (hit?.[1] ?? 'Needs a closer look') + (failed.length > 1 ? ` (+${failed.length - 1} more)` : '');
+}
+
 export default function App() {
   const [view, setView] = useState('run');
   const [side, setSide] = useState(true);
@@ -152,7 +164,8 @@ export default function App() {
           {run?.error && <p className="error" role="alert">{run.error} <button disabled={busy} onClick={retry}>Try again</button></p>}
           {result && <section className={'banner ' + result.decision}>
             <div className="verdict">{result.decision}</div>
-            <p>{result.summary}</p>
+            <p className="headline">{headline(result)}</p>
+            <p className="why">{result.summary}</p>
             <p className="muted">Next: {result.reviewed ? 'Reviewer decision recorded.' : NEXT[result.decision]}</p>
             {result.decision === 'REVIEW' && !result.reviewed && <div className="chips">
               <input aria-label="Reviewer comment" placeholder="Comment (required)" value={comment} onChange={e => setComment(e.target.value)} />

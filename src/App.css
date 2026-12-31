@@ -92,3 +92,18 @@ h1{font-size:24px}.heading h2{font-size:24px;font-weight:600}
 .badge{flex:none;box-sizing:border-box;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700}
 .badge.pass{background:#17663a}.badge.fail{background:#a11d2d}.badge.skipped{background:#9a9a9a}.badge.waiting{border:2px solid #d9d9d9}
 .chips button[aria-pressed="true"]{background:#f6f7ed;color:#1f1f1f;border-color:#d5d8c2}
+
+/* headline, review queue and rules */
+.banner .headline{font-size:20px;font-weight:600;margin:8px 0 4px}.banner .why{color:#6b6b6b;max-width:90ch}
+.tag{display:inline-block;background:#f6f7ed;border:1px solid #d5d8c2;padding:4px 10px;font-weight:600;font-size:13px}
+.review{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.review input,.dash textarea{font:inherit;border:1px solid #e6e6e6;background:#fff;padding:9px 12px;min-width:240px}
+.review .detail{flex-basis:100%}.dash textarea{display:block;margin:8px 0 12px}
+.kpi .big{font:600 34px 'Figtree',system-ui,sans-serif;width:100%;box-sizing:border-box;border:1px solid #e6e6e6;background:#fff;padding:4px 10px;color:#1f1f1f}
+.scroll{overflow-x:auto}.dash td,.dash th{text-align:left;padding:10px 8px}
+
+/* review queue and rules: plain white, small text */
+.stats{display:flex;flex-wrap:wrap;gap:28px;background:#fff}
+.stat{display:flex;gap:8px;align-items:center;font-size:14px}.stat b{font-size:14px;font-weight:600}
+.stat .num{width:90px;box-sizing:border-box;font:inherit;padding:6px 8px;border:1px solid #e6e6e6;background:#fff}
+.panel .tag,.panel .detail{background:#fff}
