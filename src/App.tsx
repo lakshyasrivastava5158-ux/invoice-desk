@@ -16,7 +16,8 @@ const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g,
 const money = (n: unknown) => '₹' + Number(n).toLocaleString('en-IN');
 const newRun = (file: File): Run => ({ file, url: URL.createObjectURL(file), ev: {}, log: [], error: '', status: 'Waiting' });
 
-const HEADLINES: [string, string][] = [['Not a duplicate', 'Duplicate invoice'], ['Approved vendor', 'Vendor is not approved'], ['Required fields', 'Required details are missing'],
+const HEADLINES: [string, string][] = [['Not a duplicate', 'Duplicate invoice'], ['Document is', 'This is a credit note, not a bill'], ['Payee account', 'Bank account differs from our records'],
+  ['Goods received', 'Billed for more than was received'], ['Tax rate', 'Tax rate differs from the purchase order'], ['Approved vendor', 'Vendor is not approved'], ['Required fields', 'Required details are missing'],
   ['Totals add up', "Invoice totals don't add up"], ['Currency', 'Currency is not INR'], ['Possible duplicate', 'Possible duplicate invoice'], ['Purchase order found', 'No matching purchase order'],
   ['Part-invoice', "Items don't match the purchase order"], ['Unit price', 'Price is above the purchase order'], ['Quantity', 'Quantity is above the purchase order'], ['Amount within', 'Invoice exceeds the PO balance']];
 
@@ -184,6 +185,7 @@ export default function App() {
                 {rows.length > 0 && <table><thead><tr><th></th><th>Purchase order</th><th>Invoice</th><th>Difference</th></tr></thead>
                   <tbody>{rows.map(([label, a, b, f], k) => <tr key={k}><td>{label}</td><td>{f(a)}</td><td>{f(b)}</td>
                     <td className={b > a ? 'bad' : 'ok'}>{b === a ? '✓ Same' : (b > a ? '✕ +' : '✓ −') + f(Math.round(Math.abs(b - a) * 100) / 100)}</td></tr>)}</tbody></table>}
+                {checks.filter(c => c.label === 'Rules applied').map(c => <p key="rule"><b>{c.source}</b></p>)}
                 {checks.filter(c => !c.ok).map(check)}
                 {ev[3]?.judged?.map((j: any, k: number) => <div className="row" key={'j' + k}><span>Judge: {j.type}<small>{j.evidence}</small></span><span className={j.rule ? 'ok' : 'bad'}>{j.rule ? 'Allowed by ' + j.rule : 'Not allowed'}</span></div>)}
                 {passed.length > 0 && <details><summary>✓ {passed.length} checks passed</summary>{passed.map(check)}</details>}

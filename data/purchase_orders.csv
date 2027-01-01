@@ -1,8 +1,14 @@
 po_number,po_date,vendor,line_no,item,quantity,unit_price,tax_rate_pct,line_total_excl_tax,po_total_incl_tax,currency,freight_extra,price_revision_cap_pct,over_delivery_pct,status
-PO-2601,20-11-2026,Sharma Packaging Solutions,1,Corrugated cartons,500,40,18,20000,23600,INR,no,0,0,open
-PO-2602,24-11-2026,Nimbus Electricals,1,Cable harness,200,150,18,30000,43660,INR,no,0,0,open
-PO-2602,24-11-2026,Nimbus Electricals,2,Terminal kit,200,35,18,7000,43660,INR,no,0,0,open
-PO-2603,28-11-2026,Nimbus Electricals,1,LED driver board,300,220,18,66000,77880,INR,no,0,0,open
-PO-2604,01-12-2026,Veritas Fasteners,1,M6 hex screw,10000,1.2,18,12000,14160,INR,no,0,0,open
-PO-118,02-12-2026,Meridian Packaging,1,Cartons heavy duty,100,500,18,50000,59000,INR,no,0,0,open
+PO-2601,2026-11-20,Sharma Packaging Solutions,1,Corrugated cartons,500,40.00,18,20000.00,23600.00,INR,no,0,0,open
+PO-2602,2026-11-24,Nimbus Electricals,1,Cable harness,200,150.00,18,30000.00,43660.00,INR,no,0,0,open
+PO-2602,2026-11-24,Nimbus Electricals,2,Terminal kit,200,35.00,18,7000.00,43660.00,INR,no,0,0,open
+PO-2603,2026-11-28,Nimbus Electricals,1,LED driver board,300,220.00,18,66000.00,77880.00,INR,no,0,0,open
+PO-2604,2026-12-01,Veritas Fasteners,1,M6 hex screw,10000,1.20,18,12000.00,14160.00,INR,no,0,0,open
+PO-118,2026-12-02,Meridian Packaging,1,Cartons heavy duty,100,500.00,18,50000.00,59000.00,INR,no,0,0,open
 PO-2606,2026-12-05,Sharma Packaging Solutions,1,Packing tape,1000,30.00,18,30000.00,35400.00,INR,no,0,0,open
+PO-2607,2026-12-08,Sharma Packaging Solutions,1,Bubble wrap roll,100,200.00,18,20000.00,23600.00,INR,no,0,0,open
+PO-2608,2026-12-08,Veritas Fasteners,1,M8 hex nut pack,100,200.00,18,20000.00,23600.00,INR,no,0,0,open
+PO-2609,2026-12-10,Nimbus Electricals,1,Switch assembly,100,250.00,18,25000.00,29500.00,INR,no,0,0,open
+PO-2610,2026-12-10,Veritas Fasteners,1,Washer pack,200,100.00,18,20000.00,23600.00,INR,no,0,0,open
+PO-2611,2026-12-10,Meridian Packaging,1,Corner protector,400,50.00,18,20000.00,23600.00,INR,no,0,0,open
+PO-2612,2026-12-10,Sharma Packaging Solutions,1,Stretch film,50,100.00,18,5000.00,5900.00,INR,no,0,0,open
